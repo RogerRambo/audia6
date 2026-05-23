@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Audia — AI Audiobook Library</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;1,400&family=DM+Sans:wght@300;400;500&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0e0e10;
+    --surface: #17171a;
+    --surface2: #1e1e22;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.13);
+    --text: #f0ede8;
+    --muted: #8a8785;
+    --accent: #c9a96e;
+    --accent-dim: rgba(201,169,110,0.12);
+    --red: #e05c5c;
+    --sans: 'DM Sans', sans-serif;
+    --serif: 'Lora', serif;
+    --radius: 10px;
+    --radius-lg: 16px;
+  }
+
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 15px; line-height: 1.6; }
+
+  /* MODAL */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 1rem; }
+  .modal-overlay.hidden { display: none; }
+  .modal { background: var(--surface); border: 1px solid var(--border2); border-radius: var(--radius-lg); padding: 2rem; width: 100%; max-width: 440px; }
+  .modal h2 { font-family: var(--serif); font-size: 22px; font-weight: 400; margin-bottom: 6px; }
+  .modal > p { font-size: 13px; color: var(--muted); margin-bottom: 1.5rem; }
+  .modal label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 5px; letter-spacing: 0.06em; text-transform: uppercase; }
+  .modal input { width: 100%; background: var(--surface2); border: 1px solid var(--border2); border-radius: var(--radius); color: var(--text); font-family: var(--sans); font-size: 14px; padding: 10px 14px; margin-bottom: 1.25rem; outline: none; transition: border-color 0.2s; }
+  .modal input:focus { border-color: var(--accent); }
+  .modal input::placeholder { color: var(--muted); }
+  .modal-note { font-size: 12px; color: var(--muted); margin-bottom: 1.5rem; }
+  .modal-note a { color: var(--accent); text-decoration: none; }
+  .btn-primary { width: 100%; padding: 11px; background: var(--accent); color: #1a1200; border: none; border-radius: var(--radius); font-family: var(--sans); font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity 0.2s; }
+  .btn-primary:hover { opacity: 0.88; }
+
+  /* LAYOUT */
+  .app { display: grid; grid-template-rows: 60px 1fr; min-height: 100vh; }
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 0 2rem; border-bottom: 1px solid var(--border); }
+  .logo { font-family: var(--serif); font-size: 20px; color: var(--accent); }
+  .key-btn { font-size: 12px; color: var(--muted); background: none; border: 1px solid var(--border2); border-radius: 6px; padding: 5px 12px; cursor: pointer; font-family: var(--sans); transition: color 0.2s; }
+  .key-btn:hover { color: var(--text); }
+
+  main { display: grid; grid-template-columns: 300px 1fr; height: calc(100vh - 60px); overflow: hidden; }
+
+  /* SIDEBAR */
+  .sidebar { border-right: 1px solid var(--border); overflow-y: auto; padding: 1.5rem 1.25rem; display: flex; flex-direction: column; gap: 1.5rem; }
+  .sidebar::-webkit-scrollbar { width: 3px; }
+  .sidebar::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  .search-wrap { position: relative; }
+  .search-wrap svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); opacity: 0.35; pointer-events: none; }
+  .search-input { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font-family: var(--sans); font-size: 14px; padding: 9px 14px 9px 36px; outline: none; transition: border-color 0.2s; }
+  .search-input:focus { border-color: var(--accent); }
+  .search-input::placeholder { color: var(--muted); }
+
+  .section-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px; }
+
+  .length-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .length-opt { padding: 8px 0; text-align: center; font-size: 13px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; color: var(--muted); transition: all 0.15s; }
+  .length-opt:hover { border-color: var(--border2); color: var(--text); }
+  .length-opt.active { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+
+  .book-list { display: flex; flex-direction: column; gap: 2px; }
+  .book-item { padding: 10px 12px; border-radius: var(--radius); cursor: pointer; transition: background 0.15s; border: 1px solid transparent; }
+  .book-item:hover { background: var(--surface2); }
+  .book-item.active { background: var(--surface2); border-color: var(--border2); }
+  .book-item-title { font-size: 14px; font-weight: 500; }
+  .book-item-author { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* CONTENT */
+  .content { display: flex; flex-direction: column; overflow: hidden; }
+  .content-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); }
+  .content-empty svg { opacity: 0.15; }
+  .content-empty p { font-size: 14px; }
+
+  .book-view { flex: 1; display: none; flex-direction: column; overflow: hidden; padding: 2rem; gap: 1.5rem; }
+  .book-view.visible { display: flex; }
+
+  .book-hero { display: flex; gap: 20px; align-items: flex-start; }
+  .book-cover { width: 68px; height: 88px; border-radius: 6px; flex-shrink: 0; background: var(--surface2); border: 1px solid var(--border2); display: flex; align-items: center; justify-content: center; }
+  .book-cover svg { opacity: 0.25; }
+  .book-hero-title { font-family: var(--serif); font-size: 24px; font-weight: 400; line-height: 1.3; margin-bottom: 4px; }
+  .book-hero-author { font-size: 14px; color: var(--muted); margin-bottom: 14px; }
+
+  .controls-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .generate-btn { padding: 9px 20px; background: var(--accent); color: #1a1200; border: none; border-radius: var(--radius); font-family: var(--sans); font-size: 13px; font-weight: 500; cursor: pointer; transition: opacity 0.2s; display: inline-flex; align-items: center; gap: 7px; }
+  .generate-btn:hover { opacity: 0.88; }
+  .generate-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .voice-row { display: flex; align-items: center; gap: 8px; }
+  .voice-row label { font-size: 12px; color: var(--muted); }
+  select { background: var(--surface2); border: 1px solid var(--border); color: var(--text); font-family: var(--sans); font-size: 13px; padding: 7px 10px; border-radius: var(--radius); outline: none; cursor: pointer; }
+  select:focus { border-color: var(--accent); }
+
+  .spinner { width: 13px; height: 13px; border: 2px solid rgba(26,18,0,0.25); border-top-color: #1a1200; border-radius: 50%; animation: spin 0.7s linear infinite; display: none; }
+  .spinner.on { display: block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .error-bar { background: rgba(224,92,92,0.1); border: 1px solid rgba(224,92,92,0.25); border-radius: var(--radius); padding: 10px 14px; font-size: 13px; color: var(--red); display: none; }
+  .error-bar.visible { display: block; }
+
+  .generating-state { flex: 1; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; color: var(--muted); }
+  .generating-state.visible { display: flex; }
+  .big-spinner { width: 30px; height: 30px; border: 2px solid var(--border2); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  .generating-state p { font-size: 14px; }
+
+  .summary-area { flex: 1; overflow-y: auto; background: var(--surface2); border-radius: var(--radius-lg); border: 1px solid var(--border); padding: 1.5rem 1.75rem; font-family: var(--serif); font-size: 15px; line-height: 1.85; display: none; }
+  .summary-area.visible { display: block; }
+  .summary-area::-webkit-scrollbar { width: 3px; }
+  .summary-area::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  /* PLAYER */
+  .player-bar { border-top: 1px solid var(--border); padding: 1rem 2rem; display: none; align-items: center; gap: 16px; background: var(--surface); }
+  .player-bar.visible { display: flex; }
+  .play-pause { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: opacity 0.2s; }
+  .play-pause:hover { opacity: 0.85; }
+  .player-info { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+  .player-title { font-size: 13px; font-weight: 500; }
+  .progress-wrap { height: 3px; background: var(--border2); border-radius: 2px; cursor: pointer; }
+  .progress-fill { height: 100%; background: var(--accent); border-radius: 2px; width: 0%; transition: width 0.3s; }
+  .player-meta { font-size: 12px; color: var(--muted); min-width: 70px; text-align: right; }
+
+  @media (max-width: 640px) {
+    main { grid-template-columns: 1fr; }
+    .sidebar { border-right: none; border-bottom: 1px solid var(--border); max-height: 260px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="modal-overlay" id="keysModal">
+  <div class="modal">
+    <h2>Welcome to Audia</h2>
+    <p>Enter your Gemini API key to get started. Keys are kept in memory only.</p>
+    <label>Gemini API Key</label>
+    <input type="password" id="geminiKey" placeholder="AIza..." />
+    <p class="modal-note">
+      Get a key free: <a href="https://aistudio.google.com/apikey" target="_blank">Google AI Studio</a>
+    </p>
+    <button class="btn-primary" onclick="saveKeys()">Start listening →</button>
+  </div>
+</div>
+
+<div class="app">
+  <nav>
+    <div class="logo">audia</div>
+    <button class="key-btn" onclick="document.getElementById('keysModal').classList.remove('hidden')">⚙ API Keys</button>
+  </nav>
+
+  <main>
+    <aside class="sidebar">
+      <div class="search-wrap">
+        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <input class="search-input" id="searchInput" placeholder="Search any book..." oninput="filterBooks()" />
+      </div>
+
+      <div>
+        <div class="section-label">Listen length</div>
+        <div class="length-grid">
+          <div class="length-opt active" onclick="setLength(this,'10')">10 min</div>
+          <div class="length-opt" onclick="setLength(this,'30')">30 min</div>
+          <div class="length-opt" onclick="setLength(this,'60')">60 min</div>
+          <div class="length-opt" onclick="setLength(this,'full')">Full</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">Library</div>
+        <div class="book-list" id="bookList"></div>
+      </div>
+    </aside>
+
+    <div class="content">
+      <div class="content-empty" id="emptyState">
+        <svg width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.2" viewBox="0 0 24 24"><path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+        <p>Select a book to get started</p>
+      </div>
+
+      <div class="book-view" id="bookView">
+        <div class="book-hero">
+          <div class="book-cover">
+            <svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+          </div>
+          <div>
+            <div class="book-hero-title" id="viewTitle"></div>
+            <div class="book-hero-author" id="viewAuthor"></div>
+            <div class="error-bar" id="errorBar"></div>
+            <div class="controls-row">
+              <button class="generate-btn" id="genBtn" onclick="generate()">
+                <div class="spinner" id="genSpinner"></div>
+                <span id="genBtnText">Generate summary</span>
+              </button>
+              <div class="voice-row">
+                <label>Voice</label>
+                <select id="voiceSelect">
+                  <option value="Kore">Kore (Warm & Clear)</option>
+                  <option value="Puck">Puck (Strong & Focused)</option>
+                  <option value="Charon">Charon (Deep & Resonant)</option>
+                  <option value="Aoede">Aoede (Soft & Calm)</option>
+                  <option value="Fenrir">Fenrir (Classic Narrative)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="generating-state" id="generatingState">
+          <div class="big-spinner"></div>
+          <p id="generatingText">Writing your summary...</p>
+        </div>
+
+        <div class="summary-area" id="summaryArea"></div>
+      </div>
+
+      <div class="player-bar" id="playerBar">
+        <button class="play-pause" onclick="togglePlay()">
+          <svg id="playIcon" width="18" height="18" fill="#1a1200" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <div class="player-info">
+          <div class="player-title" id="playerTitle"></div>
+          <div class="progress-wrap" onclick="seekAudio(event)">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+        </div>
+        <div class="player-meta" id="playerMeta"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+  let GEMINI_KEY = '';
+  let selectedLength = '10';
+  let selectedBook = null;
+  let currentSummary = '';
+  let audioEl = null;
+  let isPlaying = false;
+
+  const BOOKS = [
+    { title: 'Atomic Habits', author: 'James Clear' },
+    { title: 'Sapiens', author: 'Yuval Noah Harari' },
+    { title: 'The Alchemist', author: 'Paulo Coelho' },
+    { title: 'Deep Work', author: 'Cal Newport' },
+    { title: 'Think and Grow Rich', author: 'Napoleon Hill' },
+    { title: '1984', author: 'George Orwell' },
+    { title: 'The Power of Now', author: 'Eckhart Tolle' },
+    { title: "Man's Search for Meaning", author: 'Viktor Frankl' },
+    { title: 'The 7 Habits of Highly Effective People', author: 'Stephen Covey' },
+    { title: 'Meditations', author: 'Marcus Aurelius' },
+    { title: 'The Great Gatsby', author: 'F. Scott Fitzgerald' },
+    { title: 'Thinking, Fast and Slow', author: 'Daniel Kahneman' },
+    { title: 'Zero to One', author: 'Peter Thiel' },
+    { title: 'The Lean Startup', author: 'Eric Ries' },
+    { title: 'Shoe Dog', author: 'Phil Knight' },
+  ];
+
+  function saveKeys() {
+    const gk = document.getElementById('geminiKey').value.trim();
+    if (!gk) { alert('Please enter your Gemini API key.'); return; }
+    GEMINI_KEY = gk;
+    document.getElementById('keysModal').classList.add('hidden');
+  }
+
+  function renderBooks(list) {
+    document.getElementById('bookList').innerHTML = list.map(b => `
+      <div class="book-item" onclick="selectBook(${BOOKS.indexOf(b)})">
+        <div class="book-item-title">${b.title}</div>
+        <div class="book-item-author">${b.author}</div>
+      </div>
+    `).join('');
+  }
+
+  function filterBooks() {
+    const q = document.getElementById('searchInput').value.toLowerCase();
+    renderBooks(q ? BOOKS.filter(b => b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q)) : BOOKS);
+  }
+
+  function selectBook(idx) {
+    selectedBook = BOOKS[idx];
+    currentSummary = '';
+    if (audioEl) { audioEl.pause(); audioEl = null; }
+    isPlaying = false;
+
+    document.querySelectorAll('.book-item').forEach((el, i) => el.classList.toggle('active', i === idx));
+    document.getElementById('emptyState').style.display = 'none';
+    document.getElementById('bookView').classList.add('visible');
+    document.getElementById('viewTitle').textContent = selectedBook.title;
+    document.getElementById('viewAuthor').textContent = selectedBook.author;
+    document.getElementById('summaryArea').classList.remove('visible');
+    document.getElementById('summaryArea').textContent = '';
+    document.getElementById('generatingState').classList.remove('visible');
+    document.getElementById('playerBar').classList.remove('visible');
+    document.getElementById('errorBar').classList.remove('visible');
+    document.getElementById('genBtn').disabled = false;
+    document.getElementById('genBtnText').textContent = 'Generate summary';
+    document.getElementById('genSpinner').classList.remove('on');
+    document.getElementById('playIcon').innerHTML = '<path d="M8 5v14l11-7z"/>';
+  }
+
+  function setLength(el, val) {
+    document.querySelectorAll('.length-opt').forEach(b => b.classList.remove('active'));
+    el.classList.add('active');
+    selectedLength = val;
+  }
+
+  function lengthLabel() {
+    return { '10': '10-minute', '30': '30-minute', '60': '60-minute', 'full': 'comprehensive full-length' }[selectedLength];
+  }
+
+  function wordTarget() {
+    return { '10': 1000, '30': 3000, '60': 6000, 'full': 8000 }[selectedLength];
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('errorBar');
+    el.textContent = msg;
+    el.classList.add('visible');
+  }
+
+  // Utility to convert the raw audio/L16 Base64 output from Gemini into a playable WAV blob
+  function pcmBase64ToWav(base64, sampleRate = 24000) {
+    const binaryStr = atob(base64);
+    const bytes = new Uint8Array(binaryStr.length);
+    for (let i = 0; i < binaryStr.length; i++) {
+      bytes[i] = binaryStr.charCodeAt(i);
+    }
+    
+    const numChannels = 1;
+    const bitsPerSample = 16;
+    const blockAlign = numChannels * (bitsPerSample / 8);
+    const byteRate = sampleRate * blockAlign;
+    const dataSize = bytes.length;
+    
+    const buffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buffer);
+    
+    const writeString = (offset, string) => {
+      for (let i = 0; i < string.length; i++) {
+        view.setUint8(offset + i, string.charCodeAt(i));
+      }
+    };
+    
+    // Write standard WAV header
+    writeString(0, 'RIFF');
+    view.setUint32(4, 36 + dataSize, true);
+    writeString(8, 'WAVE');
+    writeString(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM Format
+    view.setUint16(22, numChannels, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, byteRate, true);
+    view.setUint16(32, blockAlign, true);
+    view.setUint16(34, bitsPerSample, true);
+    writeString(36, 'data');
+    view.setUint32(40, dataSize, true);
+    
+    // Write PCM Data
+    new Uint8Array(buffer, 44).set(bytes);
+    
+    return new Blob([buffer], { type: 'audio/wav' });
+  }
+
+  async function generate() {
+    if (!GEMINI_KEY) { document.getElementById('keysModal').classList.remove('hidden'); return; }
+    if (!selectedBook) return;
+
+    document.getElementById('errorBar').classList.remove('visible');
+    document.getElementById('genBtn').disabled = true;
+    document.getElementById('genSpinner').classList.add('on');
+    document.getElementById('genBtnText').textContent = 'Generating...';
+    document.getElementById('generatingState').classList.add('visible');
+    document.getElementById('generatingText').textContent = 'Writing your summary...';
+    document.getElementById('summaryArea').classList.remove('visible');
+    document.getElementById('playerBar').classList.remove('visible');
+    if (audioEl) { audioEl.pause(); audioEl = null; }
+
+    const prompt = `Create a ${lengthLabel()} audiobook-style summary of "${selectedBook.title}" by ${selectedBook.author} in approximately ${wordTarget()} words. Write as flowing, engaging narration — no headers, no bullet points, no markdown. Write as if a knowledgeable narrator is speaking to the listener. Start immediately with the content, no preamble. Cover the core ideas, key insights, and memorable moments.`;
+
+    try {
+      // ── Step 1: Gemini generates the summary (Text output) ──
+      const geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_KEY}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { maxOutputTokens: 4000, temperature: 0.8 }
+          })
+        }
+      );
+
+      const geminiData = await geminiRes.json();
+      if (geminiData.error) throw new Error('Gemini Text: ' + geminiData.error.message);
+      currentSummary = geminiData.candidates[0].content.parts[0].text;
+
+      document.getElementById('summaryArea').textContent = currentSummary;
+      document.getElementById('summaryArea').classList.add('visible');
+
+      // ── Step 2: Gemini TTS generates the audio ──
+      document.getElementById('generatingText').textContent = 'Converting to audio via Gemini TTS...';
+
+      const voiceId = document.getElementById('voiceSelect').value;
+      
+      const ttsRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-tts-preview:generateContent?key=${GEMINI_KEY}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: currentSummary.substring(0, 2500) }] }],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: {
+                    voiceName: voiceId
+                  }
+                }
+              }
+            }
+          })
+        }
+      );
+
+      const ttsData = await ttsRes.json();
+      if (ttsData.error) throw new Error('Gemini TTS: ' + ttsData.error.message);
+      
+      const audioData = ttsData.candidates[0]?.content?.parts[0]?.inlineData;
+      if (!audioData || !audioData.data) throw new Error('No audio data was returned by the API.');
+
+      // Convert the raw L16 PCM audio format to a browser-playable WAV
+      const wavBlob = pcmBase64ToWav(audioData.data, 24000);
+      audioEl = new Audio(URL.createObjectURL(wavBlob));
+
+      audioEl.onended = () => {
+        isPlaying = false;
+        document.getElementById('playIcon').innerHTML = '<path d="M8 5v14l11-7z"/>';
+        document.getElementById('progressFill').style.width = '100%';
+        document.getElementById('playerMeta').textContent = 'Done';
+      };
+      audioEl.ontimeupdate = () => {
+        if (!audioEl.duration) return;
+        const pct = (audioEl.currentTime / audioEl.duration) * 100;
+        document.getElementById('progressFill').style.width = pct.toFixed(1) + '%';
+        const left = Math.round(audioEl.duration - audioEl.currentTime);
+        document.getElementById('playerMeta').textContent = left > 0 ? formatTime(left) + ' left' : '';
+      };
+
+      document.getElementById('playerTitle').textContent = selectedBook.title + ' · ' + lengthLabel() + ' summary';
+      document.getElementById('playerBar').classList.add('visible');
+      document.getElementById('progressFill').style.width = '0%';
+      document.getElementById('playerMeta').textContent = '';
+
+    } catch(e) {
+      showError(e.message || 'Something went wrong. Please try again.');
+    } finally {
+      document.getElementById('generatingState').classList.remove('visible');
+      document.getElementById('genBtn').disabled = false;
+      document.getElementById('genSpinner').classList.remove('on');
+      document.getElementById('genBtnText').textContent = 'Regenerate';
+    }
+  }
+
+  function togglePlay() {
+    if (!audioEl) return;
+    if (isPlaying) {
+      audioEl.pause();
+      isPlaying = false;
+      document.getElementById('playIcon').innerHTML = '<path d="M8 5v14l11-7z"/>';
+    } else {
+      audioEl.play();
+      isPlaying = true;
+      document.getElementById('playIcon').innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+    }
+  }
+
+  function seekAudio(e) {
+    if (!audioEl || !audioEl.duration) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    audioEl.currentTime = ((e.clientX - rect.left) / rect.width) * audioEl.duration;
+  }
+
+  function formatTime(s) {
+    return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  }
+
+  renderBooks(BOOKS);
+</script>
+</body>
+</html>
